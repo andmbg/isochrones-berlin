@@ -4,15 +4,24 @@ import dash_leaflet as dl
 from dash import Dash, Input, Output, callback, dcc, html, no_update
 import dash_mantine_components as dmc
 import requests
+from dotenv import find_dotenv, load_dotenv
 
-from src.bvg import fetch_reachable_stops, nearest_stop
+from src.motis import fetch_reachable_stops, nearest_stop
 from src import cache
 from src.plotting import make_layers, MAX_DURATION
 
+load_dotenv(find_dotenv())
+
 app = Dash(__name__, url_base_pathname=os.getenv("DASH_URL_PREFIX", "/"))
 
-_TILE_LIGHT = "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-_TILE_DARK = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+_CARTO_API_KEY = os.getenv("CARTO_API_KEY", "")
+
+_TILE_LIGHT = (
+    "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key={key}"
+).replace("{key}", _CARTO_API_KEY)
+_TILE_DARK = (
+    "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key={key}"
+).replace("{key}", _CARTO_API_KEY)
 _ATTRIBUTION = (
     '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
     ' &copy; <a href="https://carto.com/attributions">CARTO</a>'
@@ -148,9 +157,10 @@ app.layout = dmc.MantineProvider(
         dcc.Store(id="api-error"),
         dmc.Modal(
             id="error-modal",
-            title="API Error",
+            title="No Stop Found",
             children=dmc.Text(
-                "The BVG API returned a server error (500). Please try again later.",
+                "No public transit stop was found within 500m of that location. "
+                "Try clicking closer to a station or bus stop.",
                 size="sm",
             ),
         ),
@@ -194,7 +204,7 @@ def on_map_click(click_data):
     if cached is not None:
         return [origin, *cached], None, "", _HIDE, None, _HIDE
 
-    stops_15 = fetch_reachable_stops(stop["lat"], stop["lng"], stop["name"], max_duration=15)
+    stops_15 = fetch_reachable_stops(stop["lat"], stop["lng"], max_duration=15)
     return [origin, *stops_15], stop, "Loading 30 min radius...", _SHOW, None, _HIDE
 
 
@@ -211,7 +221,7 @@ def load_30(stop):
     if not stop:
         return no_update, no_update, no_update, no_update, no_update
     try:
-        stops_30 = fetch_reachable_stops(stop["lat"], stop["lng"], stop["name"], max_duration=30)
+        stops_30 = fetch_reachable_stops(stop["lat"], stop["lng"], max_duration=30)
     except requests.exceptions.HTTPError:
         return no_update, None, "", _HIDE, True
     origin = {**stop, "duration": 0, "origin": True}
@@ -230,7 +240,7 @@ def load_60(stop):
     if not stop:
         return no_update, no_update, no_update, no_update
     try:
-        stops_60 = fetch_reachable_stops(stop["lat"], stop["lng"], stop["name"], max_duration=MAX_DURATION)
+        stops_60 = fetch_reachable_stops(stop["lat"], stop["lng"], max_duration=MAX_DURATION)
     except requests.exceptions.HTTPError:
         return no_update, "", _HIDE, True
     cache.set(stop["id"], stops_60)

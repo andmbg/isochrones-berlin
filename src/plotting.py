@@ -18,6 +18,7 @@ matplotlib.use("Agg")   # no display needed; we only extract path data
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.interpolate import griddata
+from scipy.spatial import QhullError
 
 import dash_leaflet as dl
 
@@ -48,7 +49,14 @@ def make_layers(stops: list[dict]) -> list:
 
     layers = []
     if len(regular) >= 4:           # need enough points to triangulate
-        layers += _isochrone_bands(regular)
+        try:
+            layers += _isochrone_bands(regular)
+        except QhullError:
+            # Sparse/rural origins can yield reachable stops that are nearly
+            # collinear (e.g. all strung along a single rail line), which
+            # Delaunay triangulation can't handle. Fall back to markers only
+            # rather than failing the whole callback.
+            pass
     layers += [
         dl.CircleMarker(
             center=[s["lat"], s["lng"]],
