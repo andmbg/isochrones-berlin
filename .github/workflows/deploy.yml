@@ -39,6 +39,6 @@ jobs:
           command_timeout: 60m
           script: |
             cd /opt/portfolio
-            docker compose -f docker-compose.prod.yml pull isochrones
-            docker compose -f docker-compose.prod.yml up -d isochrones
+            docker compose -f docker-compose.prod.yml pull isochrones motis
+            docker compose -f docker-compose.prod.yml up -d isochrones motis
             docker image prune -f
