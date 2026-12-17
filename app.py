@@ -6,7 +6,7 @@ import dash_mantine_components as dmc
 import requests
 from dotenv import find_dotenv, load_dotenv
 
-from src.motis import fetch_reachable_stops, nearest_stop
+from src.motis import fetch_reachable_stops, nearest_stop, query_time
 from src import cache
 from src.plotting import make_layers, MAX_DURATION
 
@@ -200,12 +200,15 @@ def on_map_click(click_data):
         return no_update, no_update, "", _HIDE, True, _HIDE
     origin = {**stop, "duration": 0, "origin": True}
 
-    cached = cache.get(stop["id"])
+    # one departure time for all three stages and the cache entry
+    when = query_time()
+    cached = cache.get(stop["id"], when)
     if cached is not None:
         return [origin, *cached], None, "", _HIDE, None, _HIDE
 
-    stops_15 = fetch_reachable_stops(stop["lat"], stop["lng"], max_duration=15)
-    return [origin, *stops_15], stop, "Loading 30 min radius...", _SHOW, None, _HIDE
+    stops_15 = fetch_reachable_stops(stop["lat"], stop["lng"], 15, when)
+    pending = {**stop, "when": when}
+    return [origin, *stops_15], pending, "Loading 30 min radius...", _SHOW, None, _HIDE
 
 
 @callback(
@@ -221,7 +224,7 @@ def load_30(stop):
     if not stop:
         return no_update, no_update, no_update, no_update, no_update
     try:
-        stops_30 = fetch_reachable_stops(stop["lat"], stop["lng"], max_duration=30)
+        stops_30 = fetch_reachable_stops(stop["lat"], stop["lng"], 30, stop["when"])
     except requests.exceptions.HTTPError:
         return no_update, None, "", _HIDE, True
     origin = {**stop, "duration": 0, "origin": True}
@@ -240,10 +243,10 @@ def load_60(stop):
     if not stop:
         return no_update, no_update, no_update, no_update
     try:
-        stops_60 = fetch_reachable_stops(stop["lat"], stop["lng"], max_duration=MAX_DURATION)
+        stops_60 = fetch_reachable_stops(stop["lat"], stop["lng"], MAX_DURATION, stop["when"])
     except requests.exceptions.HTTPError:
         return no_update, "", _HIDE, True
-    cache.set(stop["id"], stops_60)
+    cache.set(stop["id"], stop["when"], stops_60)
     origin = {**stop, "duration": 0, "origin": True}
     return [origin, *stops_60], "", _HIDE, None
 
